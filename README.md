@@ -174,6 +174,6 @@ A comprehensive movie reservation system backend built with Go that allows users
 - Email: admin@example.com
 - Password: admin123
 
-## License
+## Acknowledgement
 
-This project is licensed under the MIT License - see the LICENSE file for details.
+https://roadmap.sh/projects/movie-reservation-system
