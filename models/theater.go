@@ -14,7 +14,7 @@ type Theater struct {
 	CreatedAt time.Time      `json:"created_at"`
 	UpdatedAt time.Time      `json:"updated_at"`
 	DeletedAt gorm.DeletedAt `json:"-" gorm:"index"`
-	
+
 	// Relationships
 	Screens []Screen `json:"screens,omitempty" gorm:"foreignKey:TheaterID"`
 }
@@ -27,7 +27,7 @@ type Screen struct {
 	CreatedAt time.Time      `json:"created_at"`
 	UpdatedAt time.Time      `json:"updated_at"`
 	DeletedAt gorm.DeletedAt `json:"-" gorm:"index"`
-	
+
 	// Relationships
 	Theater   Theater    `json:"-" gorm:"foreignKey:TheaterID"`
 	Seats     []Seat     `json:"seats,omitempty" gorm:"foreignKey:ScreenID"`
@@ -43,7 +43,7 @@ type Seat struct {
 	CreatedAt time.Time      `json:"created_at"`
 	UpdatedAt time.Time      `json:"updated_at"`
 	DeletedAt gorm.DeletedAt `json:"-" gorm:"index"`
-	
+
 	// Relationships
 	Screen        Screen         `json:"-" gorm:"foreignKey:ScreenID"`
 	ReservedSeats []ReservedSeat `json:"-" gorm:"foreignKey:SeatID"`
@@ -79,11 +79,11 @@ type TheaterResponse struct {
 
 // ScreenResponse represents a screen response with seats
 type ScreenResponse struct {
-	ID        uint          `json:"id"`
-	Name      string        `json:"name"`
-	TheaterID uint          `json:"theater_id"`
-	Seats     []SeatSimple  `json:"seats,omitempty"`
-	CreatedAt time.Time     `json:"created_at"`
+	ID        uint         `json:"id"`
+	Name      string       `json:"name"`
+	TheaterID uint         `json:"theater_id"`
+	Seats     []SeatSimple `json:"seats,omitempty"`
+	CreatedAt time.Time    `json:"created_at"`
 }
 
 // SeatSimple represents a simplified seat response
@@ -101,7 +101,7 @@ func (t *Theater) ToResponse(includeScreens bool) TheaterResponse {
 		Address:   t.Address,
 		CreatedAt: t.CreatedAt,
 	}
-	
+
 	if includeScreens && len(t.Screens) > 0 {
 		screens := make([]ScreenResponse, 0, len(t.Screens))
 		for _, s := range t.Screens {
@@ -109,7 +109,7 @@ func (t *Theater) ToResponse(includeScreens bool) TheaterResponse {
 		}
 		response.Screens = screens
 	}
-	
+
 	return response
 }
 
@@ -121,7 +121,7 @@ func (s *Screen) ToResponse(includeSeats bool) ScreenResponse {
 		TheaterID: s.TheaterID,
 		CreatedAt: s.CreatedAt,
 	}
-	
+
 	if includeSeats && len(s.Seats) > 0 {
 		seats := make([]SeatSimple, 0, len(s.Seats))
 		for _, seat := range s.Seats {
@@ -133,6 +133,6 @@ func (s *Screen) ToResponse(includeSeats bool) ScreenResponse {
 		}
 		response.Seats = seats
 	}
-	
+
 	return response
-} 
+}

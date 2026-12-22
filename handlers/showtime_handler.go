@@ -160,4 +160,4 @@ func (h *ShowtimeHandler) GetShowtimes(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{
 		"showtimes": showtimeResponses,
 	})
-} 
+}

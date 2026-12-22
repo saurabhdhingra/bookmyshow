@@ -1,0 +1,15 @@
+# Env (use .env.example as the template)
+.env
+
+# Build output
+/bookmyshow
+bin/
+
+# OS / editor
+.DS_Store
+.vscode/
+.idea/
+
+# Node (frontend has its own .gitignore too)
+frontend/node_modules
+frontend/dist

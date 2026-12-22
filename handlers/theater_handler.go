@@ -346,4 +346,4 @@ func (h *TheaterHandler) GetSeats(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{
 		"seats": seatResponses,
 	})
-} 
+}

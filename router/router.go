@@ -6,7 +6,6 @@ import (
 	"github.com/yourusername/bookmyshow/handlers"
 	"github.com/yourusername/bookmyshow/middleware"
 	"github.com/yourusername/bookmyshow/services"
-	"github.com/yourusername/bookmyshow/repositories"
 	"gorm.io/gorm"
 )
 
@@ -14,15 +13,11 @@ import (
 func SetupRouter(db *gorm.DB, cfg *config.Config) *gin.Engine {
 	r := gin.Default()
 
+	// Allow the browser frontend to call the API.
+	r.Use(middleware.CORS())
+
 	// Add database middleware
 	r.Use(middleware.DBMiddleware(db))
-
-	// Create repositories
-	userRepo := repositories.NewUserRepository(db)
-	movieRepo := repositories.NewMovieRepository(db)
-	theaterRepo := repositories.NewTheaterRepository(db)
-	showtimeRepo := repositories.NewShowtimeRepository(db)
-	reservationRepo := repositories.NewReservationRepository(db)
 
 	// Create services
 	authService := services.NewAuthService(db, cfg)
@@ -30,7 +25,6 @@ func SetupRouter(db *gorm.DB, cfg *config.Config) *gin.Engine {
 	theaterService := services.NewTheaterService(db)
 	showtimeService := services.NewShowtimeService(db)
 	reservationService := services.NewReservationService(db)
-	adminService := services.NewAdminService(userRepo, movieRepo, theaterRepo, showtimeRepo, reservationRepo)
 
 	// Create handlers
 	authHandler := handlers.NewAuthHandler(authService)
@@ -108,7 +102,7 @@ func SetupRouter(db *gorm.DB, cfg *config.Config) *gin.Engine {
 			{
 				// Admin dashboard
 				admin.GET("/dashboard", adminHandler.GetDashboardStats)
-				
+
 				// Admin movie management
 				admin.POST("/movies", movieHandler.CreateMovie)
 				admin.PUT("/movies/:id", movieHandler.UpdateMovie)
@@ -147,4 +141,4 @@ func SetupRouter(db *gorm.DB, cfg *config.Config) *gin.Engine {
 	}
 
 	return r
-} 
+}

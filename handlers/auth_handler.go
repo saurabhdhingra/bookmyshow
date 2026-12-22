@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"log"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
@@ -189,11 +190,12 @@ func (h *AuthHandler) ChangePassword(c *gin.Context) {
 	}
 
 	if err := db.Delete(&tempUser).Error; err != nil {
-		// Non-critical error, just log it
-		c.Logger().Error(err)
+		// Non-critical: the temporary user is a scratch record used only to
+		// hash the new password. Log and continue.
+		log.Printf("change password: failed to delete temporary user: %v", err)
 	}
 
 	c.JSON(http.StatusOK, gin.H{
 		"message": "password changed successfully",
 	})
-} 
+}

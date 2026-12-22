@@ -385,4 +385,11 @@ func (s *TheaterService) GetSeats(screenID uint) ([]models.Seat, error) {
 	}
 
 	return seats, nil
-} 
+}
+
+// GetTheaterCount returns the total number of theaters.
+func (s *TheaterService) GetTheaterCount() (int64, error) {
+	var count int64
+	err := s.db.Model(&models.Theater{}).Count(&count).Error
+	return count, err
+}

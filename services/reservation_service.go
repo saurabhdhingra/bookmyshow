@@ -2,6 +2,7 @@ package services
 
 import (
 	"errors"
+	"sort"
 	"time"
 
 	"github.com/yourusername/bookmyshow/models"
@@ -57,7 +58,7 @@ func (s *ReservationService) CreateReservation(userID uint, req models.Reservati
 	var reservedCount int64
 	tx.Model(&models.ReservedSeat{}).
 		Joins("JOIN reservations ON reserved_seats.reservation_id = reservations.id").
-		Where("reservations.showtime_id = ? AND reserved_seats.seat_id IN ? AND reservations.status = ?", 
+		Where("reservations.showtime_id = ? AND reserved_seats.seat_id IN ? AND reservations.status = ?",
 			showtime.ID, req.SeatIDs, models.StatusConfirmed).
 		Count(&reservedCount)
 
@@ -71,10 +72,11 @@ func (s *ReservationService) CreateReservation(userID uint, req models.Reservati
 
 	// Create reservation
 	reservation := models.Reservation{
-		UserID:     userID,
-		ShowtimeID: showtime.ID,
-		TotalPrice: totalPrice,
-		Status:     models.StatusConfirmed,
+		UserID:      userID,
+		ShowtimeID:  showtime.ID,
+		TotalAmount: totalPrice,
+		Status:      models.StatusConfirmed,
+		BookingTime: time.Now(),
 	}
 
 	if err := tx.Create(&reservation).Error; err != nil {
@@ -182,42 +184,32 @@ func (s *ReservationService) GetUserReservations(userID uint, upcoming bool) ([]
 	return reservations, nil
 }
 
-// GetAllReservations retrieves all reservations (admin only)
-func (s *ReservationService) GetAllReservations(filters map[string]interface{}) ([]models.Reservation, error) {
+// GetAllReservations retrieves a paginated list of all reservations (admin only),
+// returning the page of results alongside the total count.
+func (s *ReservationService) GetAllReservations(page, pageSize int) ([]models.Reservation, int, error) {
+	var total int64
+	if err := s.db.Model(&models.Reservation{}).Count(&total).Error; err != nil {
+		return nil, 0, err
+	}
+
 	var reservations []models.Reservation
-	query := s.db.Preload("User").Preload("Showtime.Movie").Preload("Showtime.Screen.Theater").Preload("ReservedSeats.Seat")
-
-	// Apply filters if provided
-	if movieID, ok := filters["movie_id"].(uint); ok && movieID > 0 {
-		query = query.Joins("JOIN showtimes ON reservations.showtime_id = showtimes.id").
-			Where("showtimes.movie_id = ?", movieID)
+	offset := (page - 1) * pageSize
+	err := s.db.
+		Preload("Showtime.Movie").Preload("Showtime.Screen.Theater").Preload("ReservedSeats.Seat").
+		Order("created_at DESC").Offset(offset).Limit(pageSize).
+		Find(&reservations).Error
+	if err != nil {
+		return nil, 0, err
 	}
 
-	if theaterID, ok := filters["theater_id"].(uint); ok && theaterID > 0 {
-		query = query.Joins("JOIN showtimes ON reservations.showtime_id = showtimes.id").
-			Joins("JOIN screens ON showtimes.screen_id = screens.id").
-			Where("screens.theater_id = ?", theaterID)
-	}
+	return reservations, int(total), nil
+}
 
-	if startDate, ok := filters["start_date"].(time.Time); ok {
-		query = query.Joins("JOIN showtimes ON reservations.showtime_id = showtimes.id").
-			Where("showtimes.start_time >= ?", startDate)
-	}
-
-	if endDate, ok := filters["end_date"].(time.Time); ok {
-		query = query.Joins("JOIN showtimes ON reservations.showtime_id = showtimes.id").
-			Where("showtimes.start_time <= ?", endDate)
-	}
-
-	if status, ok := filters["status"].(string); ok && status != "" {
-		query = query.Where("reservations.status = ?", status)
-	}
-
-	if err := query.Find(&reservations).Error; err != nil {
-		return nil, err
-	}
-
-	return reservations, nil
+// GetReservationCount returns the total number of reservations.
+func (s *ReservationService) GetReservationCount() (int64, error) {
+	var count int64
+	err := s.db.Model(&models.Reservation{}).Count(&count).Error
+	return count, err
 }
 
 // GetAvailableSeats retrieves available seats for a showtime
@@ -269,121 +261,139 @@ func (s *ReservationService) GetAvailableSeats(showtimeID uint) ([]models.Availa
 	return availableSeats, nil
 }
 
-// GetRevenueReport generates a revenue report
-func (s *ReservationService) GetRevenueReport(startDate, endDate time.Time) (map[string]interface{}, error) {
-	// Initialize report
-	report := map[string]interface{}{
-		"totalRevenue":      0.0,
-		"totalReservations": 0,
-		"movieRevenue":      []map[string]interface{}{},
-		"theaterRevenue":    []map[string]interface{}{},
-		"dailyRevenue":      []map[string]interface{}{},
+// ---------------------------------------------------------------------------
+// Admin analytics
+//
+// These power the admin dashboard and reporting endpoints. Figures are computed
+// in Go over the confirmed reservations in the period so the logic stays
+// readable and independent of the SQL dialect. "Tickets sold" is the number of
+// reserved seats on a reservation.
+// ---------------------------------------------------------------------------
+
+// MovieRevenueData is per-movie revenue and ticket sales.
+type MovieRevenueData struct {
+	MovieID     uint    `json:"movieId"`
+	Title       string  `json:"title"`
+	Poster      string  `json:"poster"`
+	Revenue     float64 `json:"revenue"`
+	TicketsSold int     `json:"ticketsSold"`
+}
+
+// TheaterRevenueData is per-theater revenue and ticket sales.
+type TheaterRevenueData struct {
+	TheaterID   uint    `json:"theaterId"`
+	Name        string  `json:"name"`
+	Location    string  `json:"location"`
+	Revenue     float64 `json:"revenue"`
+	TicketsSold int     `json:"ticketsSold"`
+}
+
+// confirmedReservationsInPeriod loads confirmed reservations whose showtime
+// falls within [start, end], with the relations the analytics need.
+func (s *ReservationService) confirmedReservationsInPeriod(start, end time.Time) ([]models.Reservation, error) {
+	var reservations []models.Reservation
+	err := s.db.
+		Preload("Showtime.Movie").
+		Preload("Showtime.Screen.Theater").
+		Preload("ReservedSeats").
+		Joins("JOIN showtimes ON showtimes.id = reservations.showtime_id").
+		Where("reservations.status = ? AND showtimes.start_time BETWEEN ? AND ?",
+			models.StatusConfirmed, start, end).
+		Find(&reservations).Error
+	return reservations, err
+}
+
+// GetRevenueForPeriod returns the total confirmed revenue in a period.
+func (s *ReservationService) GetRevenueForPeriod(start, end time.Time) (float64, error) {
+	reservations, err := s.confirmedReservationsInPeriod(start, end)
+	if err != nil {
+		return 0, err
 	}
-
-	// Get total revenue and reservation count
-	type TotalResult struct {
-		TotalRevenue      float64
-		TotalReservations int64
+	var total float64
+	for _, r := range reservations {
+		total += r.TotalAmount
 	}
-	var totalResult TotalResult
-	s.db.Model(&models.Reservation{}).
-		Joins("JOIN showtimes ON reservations.showtime_id = showtimes.id").
-		Where("reservations.status = ? AND showtimes.start_time BETWEEN ? AND ?", 
-			models.StatusConfirmed, startDate, endDate).
-		Select("SUM(reservations.total_price) as total_revenue, COUNT(reservations.id) as total_reservations").
-		Scan(&totalResult)
+	return total, nil
+}
 
-	report["totalRevenue"] = totalResult.TotalRevenue
-	report["totalReservations"] = totalResult.TotalReservations
-
-	// Get revenue by movie
-	type MovieResult struct {
-		MovieID    uint
-		Title      string
-		Revenue    float64
-		SeatsSold  int64
-		ShowCount  int64
+// GetRevenueByMovie breaks revenue down per movie for a period.
+func (s *ReservationService) GetRevenueByMovie(start, end time.Time) ([]MovieRevenueData, error) {
+	reservations, err := s.confirmedReservationsInPeriod(start, end)
+	if err != nil {
+		return nil, err
 	}
-	var movieResults []MovieResult
-	s.db.Model(&models.Reservation{}).
-		Joins("JOIN showtimes ON reservations.showtime_id = showtimes.id").
-		Joins("JOIN movies ON showtimes.movie_id = movies.id").
-		Where("reservations.status = ? AND showtimes.start_time BETWEEN ? AND ?", 
-			models.StatusConfirmed, startDate, endDate).
-		Group("movies.id, movies.title").
-		Select("movies.id as movie_id, movies.title, SUM(reservations.total_price) as revenue, " +
-			"COUNT(reserved_seats.id) as seats_sold, COUNT(DISTINCT showtimes.id) as show_count").
-		Joins("JOIN reserved_seats ON reservations.id = reserved_seats.reservation_id").
-		Scan(&movieResults)
-
-	for _, result := range movieResults {
-		report["movieRevenue"] = append(report["movieRevenue"].([]map[string]interface{}), map[string]interface{}{
-			"movieId":   result.MovieID,
-			"title":     result.Title,
-			"revenue":   result.Revenue,
-			"seatsSold": result.SeatsSold,
-			"showCount": result.ShowCount,
-		})
+	byMovie := map[uint]*MovieRevenueData{}
+	for _, r := range reservations {
+		m := r.Showtime.Movie
+		if m.ID == 0 {
+			continue
+		}
+		d, ok := byMovie[m.ID]
+		if !ok {
+			d = &MovieRevenueData{MovieID: m.ID, Title: m.Title, Poster: m.PosterURL}
+			byMovie[m.ID] = d
+		}
+		d.Revenue += r.TotalAmount
+		d.TicketsSold += len(r.ReservedSeats)
 	}
-
-	// Get revenue by theater
-	type TheaterResult struct {
-		TheaterID  uint
-		Name       string
-		Revenue    float64
-		SeatsSold  int64
-		ShowCount  int64
+	out := make([]MovieRevenueData, 0, len(byMovie))
+	for _, d := range byMovie {
+		out = append(out, *d)
 	}
-	var theaterResults []TheaterResult
-	s.db.Model(&models.Reservation{}).
-		Joins("JOIN showtimes ON reservations.showtime_id = showtimes.id").
-		Joins("JOIN screens ON showtimes.screen_id = screens.id").
-		Joins("JOIN theaters ON screens.theater_id = theaters.id").
-		Where("reservations.status = ? AND showtimes.start_time BETWEEN ? AND ?", 
-			models.StatusConfirmed, startDate, endDate).
-		Group("theaters.id, theaters.name").
-		Select("theaters.id as theater_id, theaters.name, SUM(reservations.total_price) as revenue, " +
-			"COUNT(reserved_seats.id) as seats_sold, COUNT(DISTINCT showtimes.id) as show_count").
-		Joins("JOIN reserved_seats ON reservations.id = reserved_seats.reservation_id").
-		Scan(&theaterResults)
+	sort.Slice(out, func(i, j int) bool { return out[i].Revenue > out[j].Revenue })
+	return out, nil
+}
 
-	for _, result := range theaterResults {
-		report["theaterRevenue"] = append(report["theaterRevenue"].([]map[string]interface{}), map[string]interface{}{
-			"theaterId": result.TheaterID,
-			"name":      result.Name,
-			"revenue":   result.Revenue,
-			"seatsSold": result.SeatsSold,
-			"showCount": result.ShowCount,
-		})
+// GetRevenueByTheater breaks revenue down per theater for a period.
+func (s *ReservationService) GetRevenueByTheater(start, end time.Time) ([]TheaterRevenueData, error) {
+	reservations, err := s.confirmedReservationsInPeriod(start, end)
+	if err != nil {
+		return nil, err
 	}
-
-	// Get daily revenue
-	type DailyResult struct {
-		Date      time.Time
-		Revenue   float64
-		SeatsSold int64
-		ShowCount int64
+	byTheater := map[uint]*TheaterRevenueData{}
+	for _, r := range reservations {
+		t := r.Showtime.Screen.Theater
+		if t.ID == 0 {
+			continue
+		}
+		d, ok := byTheater[t.ID]
+		if !ok {
+			d = &TheaterRevenueData{TheaterID: t.ID, Name: t.Name, Location: t.Address}
+			byTheater[t.ID] = d
+		}
+		d.Revenue += r.TotalAmount
+		d.TicketsSold += len(r.ReservedSeats)
 	}
-	var dailyResults []DailyResult
-	s.db.Model(&models.Reservation{}).
-		Joins("JOIN showtimes ON reservations.showtime_id = showtimes.id").
-		Where("reservations.status = ? AND showtimes.start_time BETWEEN ? AND ?", 
-			models.StatusConfirmed, startDate, endDate).
-		Group("DATE(showtimes.start_time)").
-		Select("DATE(showtimes.start_time) as date, SUM(reservations.total_price) as revenue, " +
-			"COUNT(reserved_seats.id) as seats_sold, COUNT(DISTINCT showtimes.id) as show_count").
-		Joins("JOIN reserved_seats ON reservations.id = reserved_seats.reservation_id").
-		Order("date").
-		Scan(&dailyResults)
-
-	for _, result := range dailyResults {
-		report["dailyRevenue"] = append(report["dailyRevenue"].([]map[string]interface{}), map[string]interface{}{
-			"date":      result.Date.Format("2006-01-02"),
-			"revenue":   result.Revenue,
-			"seatsSold": result.SeatsSold,
-			"showCount": result.ShowCount,
-		})
+	out := make([]TheaterRevenueData, 0, len(byTheater))
+	for _, d := range byTheater {
+		out = append(out, *d)
 	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Revenue > out[j].Revenue })
+	return out, nil
+}
 
-	return report, nil
-} 
+// GetPopularMovies returns the top movies by tickets sold over the last 30 days.
+func (s *ReservationService) GetPopularMovies(limit int) ([]MovieRevenueData, error) {
+	movies, err := s.GetRevenueByMovie(time.Now().AddDate(0, 0, -30), time.Now())
+	if err != nil {
+		return nil, err
+	}
+	sort.Slice(movies, func(i, j int) bool { return movies[i].TicketsSold > movies[j].TicketsSold })
+	if len(movies) > limit {
+		movies = movies[:limit]
+	}
+	return movies, nil
+}
+
+// GetPopularTheaters returns the top theaters by tickets sold over the last 30 days.
+func (s *ReservationService) GetPopularTheaters(limit int) ([]TheaterRevenueData, error) {
+	theaters, err := s.GetRevenueByTheater(time.Now().AddDate(0, 0, -30), time.Now())
+	if err != nil {
+		return nil, err
+	}
+	sort.Slice(theaters, func(i, j int) bool { return theaters[i].TicketsSold > theaters[j].TicketsSold })
+	if len(theaters) > limit {
+		theaters = theaters[:limit]
+	}
+	return theaters, nil
+}

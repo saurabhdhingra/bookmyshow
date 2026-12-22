@@ -22,7 +22,7 @@ type User struct {
 	CreatedAt time.Time      `json:"created_at"`
 	UpdatedAt time.Time      `json:"updated_at"`
 	DeletedAt gorm.DeletedAt `json:"-" gorm:"index"`
-	
+
 	// Relationships
 	Reservations []Reservation `json:"-" gorm:"foreignKey:UserID"`
 }
@@ -58,4 +58,4 @@ type RegisterRequest struct {
 	Name     string `json:"name" binding:"required,min=3"`
 	Email    string `json:"email" binding:"required,email"`
 	Password string `json:"password" binding:"required,min=6"`
-} 
+}

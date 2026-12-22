@@ -152,4 +152,4 @@ func (h *ReservationHandler) GetAvailableSeats(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{
 		"seats": availableSeats,
 	})
-} 
+}

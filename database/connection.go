@@ -5,6 +5,7 @@ import (
 	"os"
 
 	"github.com/yourusername/bookmyshow/models"
+	"golang.org/x/crypto/bcrypt"
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
 )
@@ -37,6 +38,11 @@ func Connect() (*gorm.DB, error) {
 		return nil, err
 	}
 
+	// Seed a demo catalogue (movies, theaters, seats, showtimes) on first run.
+	if err = SeedDemoContent(db); err != nil {
+		return nil, err
+	}
+
 	return db, nil
 }
 
@@ -60,20 +66,26 @@ func SeedData(db *gorm.DB) error {
 	// Check if admin user already exists
 	var adminCount int64
 	db.Model(&models.User{}).Where("role = ?", models.RoleAdmin).Count(&adminCount)
-	
+
 	if adminCount == 0 {
-		// Create admin user
+		// Hash the default admin password at seed time so the advertised
+		// credentials (admin@example.com / admin123) always work.
+		hash, err := bcrypt.GenerateFromPassword([]byte("admin123"), bcrypt.DefaultCost)
+		if err != nil {
+			return err
+		}
+
 		admin := models.User{
 			Name:     "Admin User",
 			Email:    "admin@example.com",
-			Password: "$2a$10$zpcHMHAF5.5OqCP4YBH4NeNAFzaAcAYDkSx3UjChUfKJPq2s9PCjq", // hashed password: "admin123"
+			Password: string(hash),
 			Role:     models.RoleAdmin,
 		}
-		
+
 		if err := db.Create(&admin).Error; err != nil {
 			return err
 		}
 	}
-	
+
 	return nil
-} 
+}

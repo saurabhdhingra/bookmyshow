@@ -13,11 +13,11 @@ import (
 
 // AdminHandler handles admin-specific requests
 type AdminHandler struct {
-	movieService      *services.MovieService
-	theaterService    *services.TheaterService
-	showtimeService   *services.ShowtimeService
+	movieService       *services.MovieService
+	theaterService     *services.TheaterService
+	showtimeService    *services.ShowtimeService
 	reservationService *services.ReservationService
-	authService       *services.AuthService
+	authService        *services.AuthService
 }
 
 // NewAdminHandler creates a new admin handler
@@ -29,11 +29,11 @@ func NewAdminHandler(
 	authService *services.AuthService,
 ) *AdminHandler {
 	return &AdminHandler{
-		movieService:      movieService,
-		theaterService:    theaterService,
-		showtimeService:   showtimeService,
+		movieService:       movieService,
+		theaterService:     theaterService,
+		showtimeService:    showtimeService,
 		reservationService: reservationService,
-		authService:       authService,
+		authService:        authService,
 	}
 }
 
@@ -52,7 +52,7 @@ func (h *AdminHandler) GetDashboardStats(c *gin.Context) {
 		return
 	}
 
-	if !user.IsAdmin {
+	if user.Role != models.RoleAdmin {
 		c.JSON(http.StatusForbidden, gin.H{"error": "Access denied. Admin privileges required"})
 		return
 	}
@@ -116,7 +116,7 @@ func (h *AdminHandler) GetRevenueReport(c *gin.Context) {
 		return
 	}
 
-	if !user.IsAdmin {
+	if user.Role != models.RoleAdmin {
 		c.JSON(http.StatusForbidden, gin.H{"error": "Access denied. Admin privileges required"})
 		return
 	}
@@ -198,7 +198,7 @@ func (h *AdminHandler) GetPopularMovies(c *gin.Context) {
 		return
 	}
 
-	if !user.IsAdmin {
+	if user.Role != models.RoleAdmin {
 		c.JSON(http.StatusForbidden, gin.H{"error": "Access denied. Admin privileges required"})
 		return
 	}
@@ -237,7 +237,7 @@ func (h *AdminHandler) GetPopularTheaters(c *gin.Context) {
 		return
 	}
 
-	if !user.IsAdmin {
+	if user.Role != models.RoleAdmin {
 		c.JSON(http.StatusForbidden, gin.H{"error": "Access denied. Admin privileges required"})
 		return
 	}
@@ -276,7 +276,7 @@ func (h *AdminHandler) GetAllReservations(c *gin.Context) {
 		return
 	}
 
-	if !user.IsAdmin {
+	if user.Role != models.RoleAdmin {
 		c.JSON(http.StatusForbidden, gin.H{"error": "Access denied. Admin privileges required"})
 		return
 	}
@@ -315,4 +315,4 @@ func (h *AdminHandler) GetAllReservations(c *gin.Context) {
 			"total":     total,
 		},
 	})
-} 
+}

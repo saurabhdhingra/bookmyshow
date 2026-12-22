@@ -259,4 +259,4 @@ func (s *ShowtimeService) GetShowtimes(date time.Time, movieID, theaterID *uint)
 	}
 
 	return showtimes, nil
-} 
+}

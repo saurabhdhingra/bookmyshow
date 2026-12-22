@@ -41,7 +41,7 @@ func AuthMiddleware(cfg *config.Config) gin.HandlerFunc {
 		c.Set("userID", claims.UserID)
 		c.Set("email", claims.Email)
 		c.Set("role", claims.Role)
-		
+
 		c.Next()
 	}
 }
@@ -55,7 +55,7 @@ func AdminMiddleware() gin.HandlerFunc {
 			c.Abort()
 			return
 		}
-		
+
 		c.Next()
 	}
 }
@@ -65,11 +65,11 @@ func GetUserFromContext(c *gin.Context) (uint, string, string, error) {
 	userID, userIDExists := c.Get("userID")
 	email, emailExists := c.Get("email")
 	role, roleExists := c.Get("role")
-	
+
 	if !userIDExists || !emailExists || !roleExists {
 		return 0, "", "", errors.New("user context not found")
 	}
-	
+
 	return userID.(uint), email.(string), role.(string), nil
 }
 
@@ -79,7 +79,7 @@ func GetUserID(c *gin.Context) (uint, error) {
 	if !exists {
 		return 0, errors.New("user ID not found")
 	}
-	
+
 	return userID.(uint), nil
 }
 
@@ -89,7 +89,7 @@ func GetUserRole(c *gin.Context) (string, error) {
 	if !exists {
 		return "", errors.New("user role not found")
 	}
-	
+
 	return role.(string), nil
 }
 
@@ -107,7 +107,7 @@ func GetDB(c *gin.Context) (*gorm.DB, error) {
 	if !exists {
 		return nil, errors.New("database not found in context")
 	}
-	
+
 	return db.(*gorm.DB), nil
 }
 
@@ -128,14 +128,14 @@ func validateToken(tokenString, secret string) (*Claims, error) {
 		}
 		return []byte(secret), nil
 	})
-	
+
 	if err != nil {
 		return nil, err
 	}
-	
+
 	if claims, ok := token.Claims.(*Claims); ok && token.Valid {
 		return claims, nil
 	}
-	
+
 	return nil, errors.New("invalid token")
-} 
+}

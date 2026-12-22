@@ -17,7 +17,7 @@ type Showtime struct {
 	CreatedAt time.Time      `json:"created_at"`
 	UpdatedAt time.Time      `json:"updated_at"`
 	DeletedAt gorm.DeletedAt `json:"-" gorm:"index"`
-	
+
 	// Relationships
 	Movie        Movie         `json:"movie,omitempty" gorm:"foreignKey:MovieID"`
 	Screen       Screen        `json:"screen,omitempty" gorm:"foreignKey:ScreenID"`
@@ -81,7 +81,7 @@ func (s *Showtime) ToResponse(includeRelations bool) ShowtimeResponse {
 		Price:     s.Price,
 		CreatedAt: s.CreatedAt,
 	}
-	
+
 	if includeRelations {
 		if s.Movie.ID != 0 {
 			genres := make([]GenreSimple, 0, len(s.Movie.Genres))
@@ -91,7 +91,7 @@ func (s *Showtime) ToResponse(includeRelations bool) ShowtimeResponse {
 					Name: g.Name,
 				})
 			}
-			
+
 			response.Movie = MovieSimple{
 				ID:          s.Movie.ID,
 				Title:       s.Movie.Title,
@@ -101,13 +101,13 @@ func (s *Showtime) ToResponse(includeRelations bool) ShowtimeResponse {
 				Genres:      genres,
 			}
 		}
-		
+
 		if s.Screen.ID != 0 {
 			response.Screen = ScreenSimple{
 				ID:   s.Screen.ID,
 				Name: s.Screen.Name,
 			}
-			
+
 			if s.Screen.Theater.ID != 0 {
 				response.Theater = TheaterSimple{
 					ID:      s.Screen.Theater.ID,
@@ -117,6 +117,6 @@ func (s *Showtime) ToResponse(includeRelations bool) ShowtimeResponse {
 			}
 		}
 	}
-	
+
 	return response
-} 
+}

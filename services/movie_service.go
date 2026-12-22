@@ -200,4 +200,11 @@ func (s *MovieService) GetGenres() ([]models.Genre, error) {
 	}
 
 	return genres, nil
-} 
+}
+
+// GetMovieCount returns the total number of movies.
+func (s *MovieService) GetMovieCount() (int64, error) {
+	var count int64
+	err := s.db.Model(&models.Movie{}).Count(&count).Error
+	return count, err
+}

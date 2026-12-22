@@ -16,10 +16,10 @@ type Movie struct {
 	CreatedAt   time.Time      `json:"created_at"`
 	UpdatedAt   time.Time      `json:"updated_at"`
 	DeletedAt   gorm.DeletedAt `json:"-" gorm:"index"`
-	
+
 	// Relationships
-	Genres    []Genre     `json:"genres" gorm:"many2many:movie_genres;"`
-	Showtimes []Showtime  `json:"showtimes,omitempty" gorm:"foreignKey:MovieID"`
+	Genres    []Genre    `json:"genres" gorm:"many2many:movie_genres;"`
+	Showtimes []Showtime `json:"showtimes,omitempty" gorm:"foreignKey:MovieID"`
 }
 
 // Genre represents a movie genre
@@ -29,7 +29,7 @@ type Genre struct {
 	CreatedAt time.Time      `json:"created_at"`
 	UpdatedAt time.Time      `json:"updated_at"`
 	DeletedAt gorm.DeletedAt `json:"-" gorm:"index"`
-	
+
 	// Relationships
 	Movies []Movie `json:"-" gorm:"many2many:movie_genres;"`
 }
@@ -69,7 +69,7 @@ func (m *Movie) ToResponse() MovieResponse {
 			Name: g.Name,
 		})
 	}
-	
+
 	return MovieResponse{
 		ID:          m.ID,
 		Title:       m.Title,
@@ -79,4 +79,4 @@ func (m *Movie) ToResponse() MovieResponse {
 		Genres:      genres,
 		CreatedAt:   m.CreatedAt,
 	}
-} 
+}

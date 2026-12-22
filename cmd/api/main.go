@@ -12,9 +12,11 @@ import (
 )
 
 func main() {
-	// Load environment variables
+	// Load environment variables from a .env file when present. In containers
+	// and other deployments the variables are supplied by the environment, so a
+	// missing file is not an error.
 	if err := godotenv.Load(); err != nil {
-		log.Fatal("Error loading .env file")
+		log.Println("no .env file found, relying on environment variables")
 	}
 
 	// Initialize database connection
@@ -34,9 +36,9 @@ func main() {
 	if port == "" {
 		port = "8080"
 	}
-	
+
 	fmt.Printf("Server running on port %s\n", port)
 	if err := r.Run(":" + port); err != nil {
 		log.Fatalf("Failed to start server: %v", err)
 	}
-} 
+}
